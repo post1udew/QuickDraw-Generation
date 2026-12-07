@@ -11,6 +11,8 @@
 | `prepare_data.py`、`train.py`、`train_classifier.py` | 数据划分、生成器训练与评测 CNN 训练 |
 | `sample.py`、`evaluate.py`、`demo.py` | 批量采样、质量评测与交互演示 |
 
+Git 仓库保存代码、配置和汇总文档。训练权重、中间日志、位图缓存和采样文件由各实验保存在本机或服务器的运行目录。
+
 ## 实验配置
 
 | 项目 | 主实验 |

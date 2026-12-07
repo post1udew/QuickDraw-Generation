@@ -8,3 +8,10 @@ __pycache__/
 .uv-cache/
 data/
 runs/
+logs/
+*.log
+steps.jsonl
+*.pt
+*.pth
+*.ckpt
+*.safetensors
