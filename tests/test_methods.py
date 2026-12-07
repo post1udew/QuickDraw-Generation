@@ -45,6 +45,18 @@ class MethodTests(unittest.TestCase):
         self.assertEqual((r == t).sum().item(), 96)
         self.assertTrue(torch.all(r <= t))
 
+    def test_uniform_interval_sampler_preserves_the_diagonal(self):
+        torch.manual_seed(42)
+        original_r, original_t, original_intervals = MeanFlow().times(128, "cpu")
+        torch.manual_seed(42)
+        r, t, intervals = MeanFlow(interval_time_distribution="uniform").times(128, "cpu")
+        torch.testing.assert_close(intervals, original_intervals)
+        diagonal = original_r == original_t
+        torch.testing.assert_close(t[diagonal], original_t[diagonal])
+        self.assertTrue(torch.equal(r == t, diagonal))
+        self.assertTrue(torch.all(r <= t))
+        self.assertFalse(torch.equal(t[intervals], original_t[intervals]))
+
     def test_one_euler_step_subtracts_velocity(self):
         noise = torch.tensor([3.0, 4.0]).reshape(2, 1, 1, 1)
         means = torch.tensor([0.2, -0.3]).reshape_as(noise)

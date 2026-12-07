@@ -1,0 +1,3 @@
+method: meanflow
+options:
+  interval_time_distribution: uniform
