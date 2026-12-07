@@ -1,4 +1,3 @@
-import math
 from itertools import pairwise
 
 import torch
@@ -6,6 +5,8 @@ from torch import nn
 from torch.nn import functional as F
 
 from common import CLASSES
+from models.attention import SpatialAttention
+from models.conditioning import time_encoding, time_frequencies
 
 
 class ResidualBlock(nn.Module):
@@ -34,10 +35,7 @@ class TinyUNet(nn.Module):
             raise ValueError("TinyUNet requires three widths divisible by eight")
         if embedding_dim < 4 or embedding_dim % 2 or blocks_per_scale < 1:
             raise ValueError("Use an even embedding dimension >= 4 and at least one block per scale")
-        self.register_buffer(
-            "frequencies", math.tau * torch.exp(torch.linspace(0, math.log(16), embedding_dim // 2)),
-            persistent=False,
-        )
+        self.register_buffer("frequencies", time_frequencies(embedding_dim), persistent=False)
         self.time = nn.Sequential(nn.Linear(embedding_dim, embedding_dim), nn.SiLU(), nn.Linear(embedding_dim, embedding_dim))
         self.interval = nn.Sequential(nn.Linear(embedding_dim, embedding_dim), nn.SiLU(), nn.Linear(embedding_dim, embedding_dim))
         self.classes = nn.Embedding(len(CLASSES), embedding_dim)
@@ -50,6 +48,7 @@ class TinyUNet(nn.Module):
             nn.Conv2d(source, target, 3, stride=2, padding=1)
             for source, target in pairwise(channels)
         )
+        self.bottleneck = nn.Identity()
         self.up = nn.ModuleList(
             nn.Conv2d(source, target, 3, padding=1)
             for source, target in pairwise(reversed(channels))
@@ -64,13 +63,9 @@ class TinyUNet(nn.Module):
         nn.init.zeros_(self.output[-1].weight)
         nn.init.zeros_(self.output[-1].bias)
 
-    def time_encoding(self, time):
-        phase = time.reshape(-1, 1) * self.frequencies
-        return torch.cat((phase.sin(), phase.cos()), dim=1)
-
     def forward(self, image, r, t, labels):
-        embedding = self.time(self.time_encoding(t))
-        embedding = embedding + self.interval(self.time_encoding(t - r)) + self.classes(labels)
+        embedding = self.time(time_encoding(t, self.frequencies))
+        embedding = embedding + self.interval(time_encoding(t - r, self.frequencies)) + self.classes(labels)
         hidden = self.input(image)
         skips = []
         for index, blocks in enumerate(self.encoder):
@@ -79,9 +74,21 @@ class TinyUNet(nn.Module):
             if index < len(self.down):
                 skips.append(hidden)
                 hidden = self.down[index](hidden)
+        hidden = self.bottleneck(hidden)
         for up, blocks, skip in zip(self.up, self.decoder, reversed(skips)):
             hidden = up(F.interpolate(hidden, size=skip.shape[-2:], mode="nearest"))
             hidden = torch.cat((hidden, skip), dim=1)
             for block in blocks:
                 hidden = block(hidden, embedding)
         return self.output(hidden)
+
+
+class AttentionUNet(TinyUNet):
+    """Add global self-attention at the deepest spatial resolution."""
+
+    def __init__(
+        self, channels=(32, 64, 128), embedding_dim=128, blocks_per_scale=2,
+        attention_heads=4, math_attention=False,
+    ):
+        super().__init__(channels, embedding_dim, blocks_per_scale)
+        self.bottleneck = SpatialAttention(channels[-1], attention_heads, math_attention)

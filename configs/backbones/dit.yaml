@@ -1,0 +1,4 @@
+patch_size: 2
+width: 96
+depth: 8
+heads: 4

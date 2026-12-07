@@ -46,20 +46,21 @@ def quality_curves(rows, path):
 
 def class_heatmaps(rows, path):
     conditions = list(dict.fromkeys((row["method"], row["nfe"]) for row in rows))
-    width = len(CLASSES)
+    present = {row["class"] for row in rows}
+    classes = [name for name in CLASSES if name in present]
     figure, axes = plt.subplots(1, 2, figsize=(14, max(4, len(conditions) * 0.34)), layout="constrained")
     for ax, measure, title, cmap in zip(
         axes, ("accuracy", "sketch_mmd"), ("Class accuracy (%)", "Class Sketch-MMD² (symlog)"), ("YlGnBu", "magma_r"),
     ):
         lookup = {(row["method"], row["nfe"], row["class"]): row[measure] for row in rows}
-        matrix = np.array([[lookup[method, count, label] for label in CLASSES] for method, count in conditions])
+        matrix = np.array([[lookup[method, count, label] for label in classes] for method, count in conditions])
         if measure == "accuracy":
             image = ax.imshow(matrix * 100, cmap=cmap, aspect="auto", vmin=0, vmax=100)
         else:
             norm = SymLogNorm(linthresh=1, vmin=float(matrix.min()), vmax=float(matrix.max()))
             image = ax.imshow(matrix, cmap=cmap, aspect="auto", norm=norm)
         ax.set_title(title, loc="left")
-        ax.set_xticks(range(width), CLASSES, rotation=38, ha="right")
+        ax.set_xticks(range(len(classes)), classes, rotation=38, ha="right")
         ax.set_yticks(range(len(conditions)), [f"{METHOD_NAMES[method]} · {count}" for method, count in conditions])
         figure.colorbar(image, ax=ax, shrink=0.8)
     finish(figure, path)

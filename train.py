@@ -9,9 +9,9 @@ from time import perf_counter
 
 import torch
 
-from common import DATA_PATH, NFE, RUN_PATH, positive_int, write_json
+from common import CLASSES, DATA_PATH, NFE, RUN_PATH, positive_int, write_json
 from methods import METHODS
-from models.tiny_unet import TinyUNet
+from models import BACKBONES, build_model
 from runtime import (
     QuickDraw,
     checkpoint_path,
@@ -47,38 +47,61 @@ class TrainingBatches:
         return self.images[indices], self.labels[indices]
 
 
+def run_directory(args, config):
+    if args.run_dir is not None:
+        return args.run_dir
+    seed = config["train"]["seed"]
+    classes = "all" if config["classes"] == list(CLASSES) else "-".join(config["classes"])
+    if (
+        config["backbone"] == "unet" and classes == "all" and seed == 42
+        and args.config is None and args.meanflow_equal_fraction is None
+    ):
+        return RUN_PATH
+    name = args.config.stem if args.config is not None else config["backbone"]
+    return RUN_PATH.parent / name / classes / f"seed-{seed}"
+
+
 def train(args):
-    config = load_config(args.method, args.config)
+    config = load_config(args.method, args.config, backbone=args.backbone, classes=args.classes)
+    method = config["method"]
     settings = config["train"]
     for key in ("steps", "seed", "batch_size", "save_every", "log_every"):
         value = getattr(args, key)
         if value is not None:
             settings[key] = value
     if args.meanflow_equal_fraction is not None:
-        if args.method != "meanflow":
+        if method != "meanflow":
             raise ValueError("--meanflow-equal-fraction is available for meanflow")
         config["options"]["equal_time_fraction"] = args.meanflow_equal_fraction
+    for key in ("steps", "batch_size", "save_every", "log_every"):
+        if type(settings[key]) is not int or settings[key] <= 0:
+            raise ValueError(f"train.{key} must be a positive integer")
     seed = settings["seed"]
-    dataset = QuickDraw(args.data)
-    device = pick_device(args.device)
-    directory = args.run_dir / args.method
+    run_dir = run_directory(args, config)
+    directory = run_dir / method
+    device = torch.device("cpu") if args.dry_run else pick_device(args.device)
     torch.manual_seed(seed)
-    model = TinyUNet(**config["model"]).to(device)
+    model = build_model(config).to(device)
+    denoiser = METHODS[method](**config["options"])
+    parameter_count = sum(parameter.numel() for parameter in model.parameters())
+    if args.dry_run:
+        print(json.dumps({"config": config, "output": str(directory), "parameters": parameter_count}, indent=2))
+        return
+    dataset = QuickDraw(args.data)
     ema = deepcopy(model).eval().requires_grad_(False)
     optimizer = torch.optim.AdamW(model.parameters(), lr=settings["learning_rate"], weight_decay=settings["weight_decay"])
-    denoiser = METHODS[args.method](**config["options"])
-    batches = TrainingBatches(*dataset.split("train"), settings["batch_size"], seed)
+    batches = TrainingBatches(*dataset.split("train", config["classes"]), settings["batch_size"], seed)
     metadata = {
-        "format": 1, "config": config, "method": args.method, "seed": seed,
+        "format": 1, "config": config, "method": method, "seed": seed,
         "dataset_sha256": dataset.fingerprint, "environment": environment(device),
-        "parameters": sum(parameter.numel() for parameter in model.parameters()),
+        "parameters": parameter_count, "training_samples": len(batches.labels),
         "git_commit": git_commit(),
     }
     stable_settings = ("seed", "batch_size", "learning_rate", "weight_decay", "ema_decay", "grad_clip")
 
     with run_lock(directory):
         try:
-            previous = checkpoint_path(args.run_dir, args.method)
+            previous = checkpoint_path(run_dir, method)
         except FileNotFoundError:
             previous = None
         if bool(previous) != args.resume:
@@ -91,7 +114,9 @@ def train(args):
             old = state["metadata"]
             old_config = state["config"]
             if (
-                old_config["method"] != args.method
+                old_config["method"] != method
+                or old_config.get("backbone", "unet") != config["backbone"]
+                or old_config.get("classes", list(CLASSES)) != config["classes"]
                 or old_config["model"] != config["model"]
                 or old_config["options"] != config["options"]
                 or any(old_config["train"][key] != settings[key] for key in stable_settings)
@@ -109,6 +134,7 @@ def train(args):
             del state
             if step > settings["steps"]:
                 raise ValueError(f"The checkpoint is already at step {step}")
+        write_json(directory / "config.json", config)
         start_step = step
         if device.type == "cuda":
             torch.cuda.reset_peak_memory_stats(device)
@@ -155,15 +181,17 @@ def train(args):
                         "cuda_rng": torch.cuda.get_rng_state(device) if device.type == "cuda" else None,
                     })
                     write_json(directory / "training.json", result)
-        print(f"{args.method}: completed step {step}; active training {elapsed:.2f}s")
+        print(f"{method}: completed step {step}; active training {elapsed:.2f}s")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--method", required=True, choices=tuple(NFE))
-    parser.add_argument("--config", type=Path, help="YAML overrides on top of the selected method defaults")
+    parser.add_argument("--algorithm", "--method", dest="method", choices=tuple(NFE))
+    parser.add_argument("--backbone", choices=tuple(BACKBONES))
+    parser.add_argument("--classes", help="all or comma-separated QuickDraw class names")
+    parser.add_argument("--config", type=Path, help="YAML or JSON experiment settings")
     parser.add_argument("--data", type=Path, default=DATA_PATH)
-    parser.add_argument("--run-dir", type=Path, default=RUN_PATH)
+    parser.add_argument("--run-dir", type=Path, help="override the output directory for this experiment")
     parser.add_argument("--device", default="auto")
     parser.add_argument("--steps", type=positive_int)
     parser.add_argument("--seed", type=int)
@@ -172,6 +200,7 @@ def main():
     parser.add_argument("--log-every", type=positive_int)
     parser.add_argument("--meanflow-equal-fraction", type=float)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--dry-run", action="store_true", help="print the resolved config and parameter count")
     train(parser.parse_args())
 
 

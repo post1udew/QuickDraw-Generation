@@ -63,4 +63,4 @@ def confusion_matrix(target, predicted):
 
 
 def to_class_indices(labels, device):
-    return [torch.as_tensor(np.flatnonzero(labels == label), device=device) for label in range(len(CLASSES))]
+    return {int(label): torch.as_tensor(np.flatnonzero(labels == label), device=device) for label in np.unique(labels)}

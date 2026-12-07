@@ -1,6 +1,6 @@
 # 从多步去噪到一步生成
 
-在 QuickDraw 的 8 类 28×28 位图上训练 **DDPM、Flow Matching 和 MeanFlow**。主实验共享 Tiny U-Net、数据划分、总更新步数和采样噪声 bank。使用冻结的简笔画分类器产生量化评测，使用 QuickDraw Studio 查看实际权重的生成结果。
+在 QuickDraw 的 8 类 28×28 位图上训练 **DDPM、Flow Matching 和 MeanFlow**。每种算法可使用 Tiny U-Net、带自注意力的 U-Net 或小型 DiT，并可指定参与训练的类别。使用冻结的简笔画分类器评测生成结果，用 QuickDraw Studio 查看实际权重的生成过程。
 
 ## 实验配置
 
@@ -17,9 +17,9 @@
 | MeanFlow | 单输出头，logit-normal 时间配对，75% r=t，p=1 自适应权重，stop-gradient JVP 目标 |
 | 采样矩阵 | DDIM 和 FM 各 1/2/4/8/16/32/64 NFE，MeanFlow 1/2/4/8 NFE |
 
-三种方法采用同一 $(t,t-r)$ 与类别嵌入接口。DDPM 和 FM 在 $r=t$ 时使用时间条件，MeanFlow 同时使用时间和区间长度。每个编码尺度和每个解码尺度各有两个残差块，归一化使用 GroupNorm。
+三种方法采用同一 $(t,t-r)$ 与类别嵌入接口。DDPM 和 FM 在 $r=t$ 时使用时间条件，MeanFlow 同时使用时间和区间长度。主实验在 Tiny U-Net 的每个编码尺度和每个解码尺度各用两个残差块，归一化使用 GroupNorm。
 
-MeanFlow 使用论文的 25% 跨区间比例。在跨区间样本上以 $(v,0,1)$ 计算 JVP，构造目标 $v-(t-r)\,d u/dt$，再对目标停止梯度。权重按每张图的平方 L2 误差计算。GroupNorm 支持逐样本计算，因此 JVP 只在跨区间子批上执行。设置 `--meanflow-equal-fraction 0.25` 可在新的 run 复现最初草案的配比。
+主实验 MeanFlow 使用论文 ImageNet 实验的 25% 跨区间比例。在跨区间样本上以 $(v,0,1)$ 计算 JVP，构造目标 $v-(t-r)\,d u/dt$，再对目标停止梯度。权重按每张图的平方 L2 误差计算。JVP 只在跨区间子批上执行。设置 `--meanflow-equal-fraction 0.25` 可另做 75% 跨区间对照。
 
 ## 安装
 
@@ -34,6 +34,41 @@ python -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda
 ```
 
 macOS 可直接安装 `requirements.txt` 后使用 `--device cpu`。运行命令从仓库根目录执行。
+
+## 选择算法、骨架和类别
+
+| 骨架参数 | 默认参数量 | 结构 |
+| --- | ---: | --- |
+| `unet` | 1,353,825 | 32/64/128 通道 Tiny U-Net |
+| `attention-unet` | 1,420,129 | Tiny U-Net 的 7×7 瓶颈增加一层 4 头自注意力 |
+| `dit` | 1,396,132 | 2×2 图块、96 隐维、8 层、4 头的像素空间 DiT |
+
+算法通过 `--algorithm ddpm`、`--algorithm fm` 或 `--algorithm meanflow` 选择。`--method` 也是同一参数的名称。`--classes all` 使用全部八类，也可用逗号指定英文或中文类别。以下命令用同一组类别和训练步数对比三个骨架。
+
+```bash
+python train.py --algorithm fm --backbone dit --classes 自行车,猫 --dry-run
+for backbone in unet attention-unet dit; do
+    python train.py --algorithm fm --backbone "$backbone" --classes bicycle,cat \
+        --steps 6000 --run-dir "runs/fm-bicycle-cat-$backbone" --device cuda
+done
+```
+
+`--dry-run` 显示解析后的配置、参数量和 checkpoint 目录。默认八类 Tiny U-Net 实验写入 `runs/main`，其他组合默认按骨架、类别和种子建目录。指定 `--run-dir` 可为同一组合保存不同实验版本。每个算法目录内的 `config.json` 记录解析后的配置，可用 `--config` 读回并配合 `--resume` 续训。
+
+`configs/base.yaml` 保存公共训练默认值，`configs/backbones/` 保存模型尺寸，算法 YAML 保存各自的目标函数设置。`configs/experiments/` 保存可复现的组合，支持在同一文件中指定 `method`、`backbone`、`classes` 及 `model`、`train`、`options` 覆盖项。MeanFlow 的注意力层使用 PyTorch math SDPA 计算 JVP。 [DiT 原论文](https://arxiv.org/abs/2212.09748)
+
+## MeanFlow 时间采样复训
+
+复训使用相同的 Tiny U-Net、8 类、种子 42、batch 128 和 6,000 步。75% 对角样本沿用 logit-normal 时间分布，25% 跨区间样本用两个独立均匀时间排序。完整 checkpoint 和评测位于 `runs/meanflow-uniform-intervals`。
+
+```bash
+python train.py --config configs/experiments/meanflow-uniform-intervals.yaml \
+    --run-dir runs/meanflow-uniform-intervals --device cuda
+python sample.py --algorithm meanflow --run-dir runs/meanflow-uniform-intervals \
+    --checkpoint-step 6000 --split test --device cuda
+python evaluate.py --algorithm meanflow --run-dir runs/meanflow-uniform-intervals \
+    --split test --device cuda
+```
 
 ## 数据与训练
 
@@ -70,7 +105,7 @@ python sample.py --all --split test --checkpoint-step 6000 --device cuda
 python evaluate.py --all --split test --device cuda
 ```
 
-每个测试设置生成 4,000 张图，每类 500 张。相同样本位置共享同一份 CPU 生成的初始高斯噪声和类别。`noise.npz` 与每个生成文件的元数据用于核验对应关系。生成使用 EMA 权重。
+全类测试每个设置生成 4,000 张图，每类 500 张。单个实验使用 `--algorithm` 与 `--run-dir`。类别子集默认由 checkpoint 决定，也可以用 `sample.py --classes bicycle` 缩小到已训练的类别。评测从采样文件读取类别，使用原八分类 CNN 和所选类别的真实图作对照。相同种子、类别和样本数会复用对应高斯噪声。`noise.npz` 与每个生成文件的元数据用于核验对应关系。生成使用 EMA 权重。
 
 - **质量和采样成本** 记录类别准确率、Sketch-MMD²、实际 NFE、预热后单张延迟和批量吞吐量。
 - **类别和结构分组** 输出八类准确率、Sketch-MMD²、混淆矩阵、类内特征距离，以及两两结构类别的宏平均。
@@ -102,7 +137,7 @@ python demo.py --checkpoint-step 6000 --device cpu --port 7860
 ssh -N -L 7860:127.0.0.1:7860 160
 ```
 
-界面支持共享噪声种子、类别和三个方法各自的 NFE，以及可选的采样过程。演示计时对应部署设备，GPU 正式耗时记录在评测表中。
+界面显示 checkpoint 所用骨架，提供已训练的类别、共享噪声种子、每个方法的 NFE 和采样过程。`--run-dir` 与 `--algorithm` 可展示单个新实验。`--checkpoint meanflow=runs/meanflow-uniform-intervals/meanflow/step_000006000.pt` 可在主实验的三个面板中加载复训版 MeanFlow。演示计时对应部署设备，GPU 正式耗时记录在评测表中。
 
 ## 验证
 
@@ -110,7 +145,7 @@ ssh -N -L 7860:127.0.0.1:7860 160
 python -m unittest discover -s tests -v
 ```
 
-测试覆盖 MeanFlow 的时间配比、固定 $r$ 的 JVP 方向、stop-gradient 目标与 FM 一步 Euler 的符号。
+测试覆盖 MeanFlow 的时间采样、固定 $r$ 的 JVP 方向、stop-gradient 目标、FM 一步 Euler 的符号、两个注意力骨架的 JVP 和子集采样的噪声兼容性。
 
 ## 参考
 

@@ -26,6 +26,26 @@ NFE = {"ddpm": (1, 2, 4, 8, 16, 32, 64), "fm": (1, 2, 4, 8, 16, 32, 64), "meanfl
 METHOD_NAMES = {"ddpm": "DDIM", "fm": "Flow Matching", "meanflow": "MeanFlow"}
 
 
+def resolve_classes(selection=None):
+    """Keep the original dataset label order for class names, including subsets."""
+    if selection is None or selection == "all":
+        return list(CLASSES)
+    names = selection.split(",") if isinstance(selection, str) else selection
+    if not isinstance(names, (list, tuple)) or not names or any(not isinstance(name, str) for name in names):
+        raise ValueError("Choose all or a list of QuickDraw class names")
+    translations = dict(zip(CLASS_ZH, CLASSES, strict=True))
+    names = [name.strip().lower() for name in names]
+    selected = {translations.get(name, name) for name in names}
+    unknown = selected.difference(CLASSES)
+    if unknown:
+        raise ValueError(f"Unknown QuickDraw classes {sorted(unknown)}. Choose from {', '.join(CLASSES)}.")
+    return [name for name in CLASSES if name in selected]
+
+
+def class_ids(classes):
+    return [CLASSES.index(name) for name in classes]
+
+
 def positive_int(value):
     result = int(value)
     if result < 1:
@@ -36,7 +56,7 @@ def positive_int(value):
 def add_selection_args(parser):
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument("--all", action="store_true", help="use all three methods")
-    selection.add_argument("--method", choices=tuple(NFE))
+    selection.add_argument("--algorithm", "--method", dest="method", choices=tuple(NFE))
     parser.add_argument("--steps", help="comma-separated subset of NFE values")
 
 
@@ -54,6 +74,16 @@ def settings(args):
     }
     if any(not steps for steps in result.values()):
         raise ValueError("Select at least one supported NFE for each chosen method.")
+    return result
+
+
+def checkpoint_overrides(values, methods):
+    result = {}
+    for value in values:
+        method, separator, path = value.partition("=")
+        if not separator or method not in methods or not path or method in result:
+            raise ValueError("Each --checkpoint must be a unique selected ALGORITHM=PATH")
+        result[method] = Path(path)
     return result
 
 

@@ -10,27 +10,57 @@ import numpy as np
 import torch
 import yaml
 
-from common import CLASSES, IMAGE_SIZE, atomic_path, sha256_file
+from common import CLASSES, IMAGE_SIZE, atomic_path, class_ids, resolve_classes, sha256_file
 from methods import METHODS
-from models.tiny_unet import TinyUNet
+from models import BACKBONES, build_model
 
 CONFIGS = Path(__file__).resolve().parent / "configs"
 CHECKPOINT = re.compile(r"step_(\d{9})\.pt$")
 
 
-def load_config(method, override=None):
+def load_config(method=None, override=None, *, backbone=None, classes=None):
+    custom = yaml.safe_load(override.read_text()) if override is not None else {}
+    keys = {"method", "backbone", "classes", "model", "train", "options"}
+    if not isinstance(custom, dict) or set(custom) - keys:
+        raise ValueError(f"Config keys must be chosen from {', '.join(sorted(keys))}")
+    if method is not None and custom.get("method", method) != method:
+        raise ValueError("The config and --algorithm disagree")
+    if backbone is not None and custom.get("backbone", backbone) != backbone:
+        raise ValueError("The config and --backbone disagree")
+    method = method or custom.get("method")
+    backbone = backbone or custom.get("backbone", "unet")
+    if method not in METHODS:
+        raise ValueError(f"Choose an algorithm from {', '.join(METHODS)}")
+    if backbone not in BACKBONES:
+        raise ValueError(f"Choose a backbone from {', '.join(BACKBONES)}")
     base = yaml.safe_load((CONFIGS / "base.yaml").read_text())
-    specific = yaml.safe_load((CONFIGS / f"{method}.yaml").read_text())
-    config = {**base, **specific}
-    if override:
-        custom = yaml.safe_load(override.read_text())
-        if not isinstance(custom, dict) or set(custom) - set(config):
-            raise ValueError("Override config must contain model, train, method or options keys")
-        if custom.get("method", method) != method:
-            raise ValueError("The override and --method disagree")
-        for group in ("model", "train", "options"):
-            config[group].update(custom.get(group, {}))
+    config = yaml.safe_load((CONFIGS / f"{method}.yaml").read_text())
+    config.update({
+        "backbone": backbone,
+        "classes": resolve_classes(classes if classes is not None else custom.get("classes")),
+        "model": yaml.safe_load((CONFIGS / "backbones" / f"{backbone}.yaml").read_text()),
+        "train": base["train"],
+    })
+    for group in ("model", "train", "options"):
+        values = custom.get(group, {})
+        if not isinstance(values, dict):
+            raise ValueError(f"Config section {group} must be a mapping")
+        if group == "train" and set(values) - set(config[group]):
+            raise ValueError(f"Unknown training options {sorted(set(values) - set(config[group]))}")
+        config[group].update(values)
     return config
+
+
+def sampling_classes(checkpoints, selection=None):
+    shared = set(CLASSES)
+    for metadata in checkpoints:
+        shared.intersection_update(resolve_classes(metadata["config"].get("classes")))
+    chosen = resolve_classes(selection) if selection is not None else [name for name in CLASSES if name in shared]
+    if not chosen:
+        raise ValueError("Selected checkpoints have no classes in common")
+    if not set(chosen) <= shared:
+        raise ValueError(f"Every selected checkpoint must support {', '.join(sorted(set(chosen) - shared))}")
+    return chosen
 
 
 class QuickDraw:
@@ -42,7 +72,7 @@ class QuickDraw:
         if self.metadata.get("classes") != list(CLASSES):
             raise ValueError(f"{path}: unexpected class order")
 
-    def split(self, split):
+    def split(self, split, classes=None):
         with np.load(self.path, allow_pickle=False) as archive:
             images = archive[f"{split}_images"]
             labels = archive[f"{split}_labels"]
@@ -53,6 +83,9 @@ class QuickDraw:
             raise ValueError(f"{self.path}: invalid {split} labels")
         if not np.array_equal(np.bincount(labels, minlength=len(CLASSES)), [count] * len(CLASSES)):
             raise ValueError(f"{self.path}: unbalanced or unknown {split} labels")
+        if classes is not None and classes != list(CLASSES):
+            selected = np.isin(labels, class_ids(classes))
+            return images[selected], labels[selected]
         return images, labels
 
 
@@ -141,7 +174,7 @@ def load_generator(path, method, device):
     state = torch.load(path, map_location="cpu", weights_only=True)
     if state.get("format") != 1 or state["config"]["method"] != method:
         raise ValueError(f"{path} does not contain a {method} checkpoint")
-    model = TinyUNet(**state["config"]["model"])
+    model = build_model(state["config"])
     model.load_state_dict(state["ema"])
     denoiser = METHODS[method](**state["config"]["options"])
     return model.to(device).eval(), denoiser, state["metadata"]
