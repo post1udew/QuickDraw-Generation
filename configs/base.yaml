@@ -1,0 +1,14 @@
+model:
+  channels: [32, 64, 128]
+  embedding_dim: 128
+  blocks_per_scale: 2
+train:
+  seed: 42
+  steps: 6000
+  batch_size: 128
+  learning_rate: 0.0002
+  weight_decay: 0.01
+  ema_decay: 0.999
+  grad_clip: 1.0
+  save_every: 2000
+  log_every: 100

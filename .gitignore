@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+.venv/
+.gradio/
+.bootstrap/
+.tools/
+.uv-cache/
+data/
+runs/

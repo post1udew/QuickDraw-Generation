@@ -1,0 +1,7 @@
+torch==2.7.1
+numpy==2.2.6
+PyYAML==6.0.2
+diffusers==0.35.2
+matplotlib==3.10.6
+Pillow==11.3.0
+gradio==5.49.1

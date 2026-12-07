@@ -1,0 +1,8 @@
+method: meanflow
+options:
+  equal_time_fraction: 0.75
+  time_distribution: logit_normal
+  logit_mean: -0.4
+  logit_std: 1.0
+  loss_power: 1.0
+  loss_epsilon: 0.001

@@ -1,0 +1,3 @@
+method: ddpm
+options:
+  num_train_timesteps: 1000
