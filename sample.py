@@ -8,8 +8,28 @@ from time import perf_counter
 import numpy as np
 import torch
 
-from common import CLASSES, DATA_PATH, IMAGE_SIZE, RUN_PATH, add_selection_args, positive_int, settings, sha256_file, write_npz
-from runtime import QuickDraw, checkpoint_path, environment, generate, load_generator, pick_device, run_lock, synchronize, to_bitmaps
+from common import (
+    CLASSES,
+    DATA_PATH,
+    IMAGE_SIZE,
+    RUN_PATH,
+    add_selection_args,
+    positive_int,
+    settings,
+    sha256_file,
+    write_npz,
+)
+from runtime import (
+    QuickDraw,
+    checkpoint_path,
+    environment,
+    generate,
+    load_generator,
+    pick_device,
+    run_lock,
+    synchronize,
+    to_bitmaps,
+)
 
 
 def noise_bank(out, dataset, split, count, seed):
@@ -51,6 +71,8 @@ def generate_setting(model, denoiser, noise, labels, nfe, device, batch_size, re
     generate(model, denoiser, noise[:batch_size].to(device), labels[:batch_size].to(device), nfe)
     for source, targets in zip(noise.split(batch_size), labels.split(batch_size)):
         output, elapsed = timed_generate(model, denoiser, source.to(device), targets.to(device), nfe, device)
+        if not torch.isfinite(output).all():
+            raise FloatingPointError(f"Non-finite samples at {nfe} NFE")
         chunks.append(to_bitmaps(output))
         total_seconds += elapsed
     return np.concatenate(chunks), {

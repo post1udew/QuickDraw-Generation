@@ -1,14 +1,13 @@
 import argparse
-from contextlib import contextmanager
 import csv
 import hashlib
 import json
 import os
-from pathlib import Path
 import tempfile
+from contextlib import contextmanager
+from pathlib import Path
 
 import numpy as np
-
 
 CLASSES = ("circle", "triangle", "umbrella", "airplane", "eyeglasses", "bicycle", "cat", "dog")
 GROUPS = {

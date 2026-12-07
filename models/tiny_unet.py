@@ -1,4 +1,5 @@
 import math
+from itertools import pairwise
 
 import torch
 from torch import nn
@@ -47,11 +48,11 @@ class TinyUNet(nn.Module):
         ])
         self.down = nn.ModuleList(
             nn.Conv2d(source, target, 3, stride=2, padding=1)
-            for source, target in zip(channels[:-1], channels[1:])
+            for source, target in pairwise(channels)
         )
         self.up = nn.ModuleList(
             nn.Conv2d(source, target, 3, padding=1)
-            for source, target in zip(channels[:0:-1], channels[-2::-1])
+            for source, target in pairwise(reversed(channels))
         )
         self.decoder = nn.ModuleList([
             nn.ModuleList([

@@ -1,9 +1,9 @@
 """Train one conditional generator, with EMA and resumable step checkpoints."""
 
 import argparse
-from copy import deepcopy
 import json
 import math
+from copy import deepcopy
 from pathlib import Path
 from time import perf_counter
 
@@ -12,7 +12,18 @@ import torch
 from common import DATA_PATH, NFE, RUN_PATH, positive_int, write_json
 from methods import METHODS
 from models.tiny_unet import TinyUNet
-from runtime import QuickDraw, checkpoint_path, environment, git_commit, load_config, normalize, pick_device, run_lock, synchronize, torch_save
+from runtime import (
+    QuickDraw,
+    checkpoint_path,
+    environment,
+    git_commit,
+    load_config,
+    normalize,
+    pick_device,
+    run_lock,
+    synchronize,
+    torch_save,
+)
 
 
 class TrainingBatches:

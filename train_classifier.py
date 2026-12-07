@@ -10,7 +10,15 @@ from torch.utils.data import DataLoader, TensorDataset
 
 from common import DATA_PATH, RUN_PATH, positive_int, write_json
 from evaluation.classifier import SketchClassifier
-from runtime import QuickDraw, environment, git_commit, normalize, pick_device, run_lock, torch_save
+from runtime import (
+    QuickDraw,
+    environment,
+    git_commit,
+    normalize,
+    pick_device,
+    run_lock,
+    torch_save,
+)
 
 
 @torch.inference_mode()

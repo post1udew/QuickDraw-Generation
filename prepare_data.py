@@ -1,19 +1,28 @@
 """Prepare balanced QuickDraw bitmap splits using only official bitmap files."""
 
 import argparse
-from collections import Counter
 import hashlib
 import json
-from pathlib import Path
 import shutil
 import time
+from collections import Counter
+from pathlib import Path
 from urllib.parse import quote
 from urllib.request import urlopen
 
 import numpy as np
 
-from common import CLASSES, DATA_PATH, IMAGE_SIZE, PIXELS, SPLITS, atomic_path, positive_int, sha256_file, write_npz
-
+from common import (
+    CLASSES,
+    DATA_PATH,
+    IMAGE_SIZE,
+    PIXELS,
+    SPLITS,
+    atomic_path,
+    positive_int,
+    sha256_file,
+    write_npz,
+)
 
 BITMAP_URL = "https://storage.googleapis.com/quickdraw_dataset/full/numpy_bitmap/"
 

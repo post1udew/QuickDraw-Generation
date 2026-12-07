@@ -1,10 +1,10 @@
 import fcntl
-from contextlib import contextmanager
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
+from contextlib import contextmanager
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -13,7 +13,6 @@ import yaml
 from common import CLASSES, IMAGE_SIZE, atomic_path, sha256_file
 from methods import METHODS
 from models.tiny_unet import TinyUNet
-
 
 CONFIGS = Path(__file__).resolve().parent / "configs"
 CHECKPOINT = re.compile(r"step_(\d{9})\.pt$")
