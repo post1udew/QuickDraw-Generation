@@ -3,6 +3,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.colors import SymLogNorm
 
 from common import CLASSES, METHOD_NAMES
 
@@ -28,7 +29,8 @@ def quality_curves(rows, path):
         for ax, x, y in zip(axes, (nfe, nfe, milliseconds), (accuracy, mmd, accuracy)):
             ax.plot(x, y, marker="o", markersize=4, color=COLORS[method], label=name)
     axes[0].set(xlabel="Network evaluations", ylabel="Class accuracy (%)")
-    axes[1].set(xlabel="Network evaluations", ylabel="Sketch-MMD²")
+    axes[1].set(xlabel="Network evaluations", ylabel="Sketch-MMD² (symlog)")
+    axes[1].set_yscale("symlog", linthresh=1)
     axes[2].set(xlabel="Median latency, batch 1 (ms)", ylabel="Class accuracy (%)")
     ticks = sorted({row["nfe"] for row in rows})
     for ax in axes[:2]:
@@ -47,14 +49,15 @@ def class_heatmaps(rows, path):
     width = len(CLASSES)
     figure, axes = plt.subplots(1, 2, figsize=(14, max(4, len(conditions) * 0.34)), layout="constrained")
     for ax, measure, title, cmap in zip(
-        axes, ("accuracy", "sketch_mmd"), ("Class accuracy (%)", "Class Sketch-MMD²"), ("YlGnBu", "magma_r"),
+        axes, ("accuracy", "sketch_mmd"), ("Class accuracy (%)", "Class Sketch-MMD² (symlog)"), ("YlGnBu", "magma_r"),
     ):
         lookup = {(row["method"], row["nfe"], row["class"]): row[measure] for row in rows}
         matrix = np.array([[lookup[method, count, label] for label in CLASSES] for method, count in conditions])
         if measure == "accuracy":
             image = ax.imshow(matrix * 100, cmap=cmap, aspect="auto", vmin=0, vmax=100)
         else:
-            image = ax.imshow(matrix, cmap=cmap, aspect="auto")
+            norm = SymLogNorm(linthresh=1, vmin=float(matrix.min()), vmax=float(matrix.max()))
+            image = ax.imshow(matrix, cmap=cmap, aspect="auto", norm=norm)
         ax.set_title(title, loc="left")
         ax.set_xticks(range(width), CLASSES, rotation=38, ha="right")
         ax.set_yticks(range(len(conditions)), [f"{METHOD_NAMES[method]} · {count}" for method, count in conditions])
