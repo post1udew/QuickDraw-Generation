@@ -1,6 +1,15 @@
-# 从多步去噪到一步生成
+# QuickDraw Generation
 
 在 QuickDraw 的 8 类 28×28 位图上训练 **DDPM、Flow Matching 和 MeanFlow**。每种算法可使用 Tiny U-Net、带自注意力的 U-Net 或小型 DiT，并可指定参与训练的类别。使用冻结的简笔画分类器评测生成结果，用 QuickDraw Studio 查看实际权重的生成过程。
+
+从安装和 [训练配置](#选择算法骨架和类别) 开始，或查看 [已完成实验的结果与复现口径](docs/experiments.md)。
+
+| 路径 | 作用 |
+| --- | --- |
+| `configs/` | 公共训练参数、算法设置、骨架尺寸和实验配方 |
+| `models/`、`methods/` | 网络骨架、训练目标与采样器 |
+| `prepare_data.py`、`train.py`、`train_classifier.py` | 数据划分、生成器训练与评测 CNN 训练 |
+| `sample.py`、`evaluate.py`、`demo.py` | 批量采样、质量评测与交互演示 |
 
 ## 实验配置
 
@@ -23,7 +32,7 @@
 
 ## 安装
 
-主运行环境为 Linux、Python 3.11、PyTorch 2.7.1 和 CUDA 11.8。156 的独立虚拟环境已经位于项目中的 `.venv`。在新机器上可用以下命令复建。 [PyTorch 官方 wheel 指南](https://pytorch.org/get-started/previous-versions/#v271)
+实验环境为 Linux、Python 3.11、PyTorch 2.7.1 和 CUDA 11.8。从仓库根目录创建独立虚拟环境。 [PyTorch 官方 wheel 指南](https://pytorch.org/get-started/previous-versions/#v271)
 
 ```bash
 python3.11 -m venv .venv
@@ -57,6 +66,20 @@ done
 
 `configs/base.yaml` 保存公共训练默认值，`configs/backbones/` 保存模型尺寸，算法 YAML 保存各自的目标函数设置。`configs/experiments/` 保存可复现的组合，支持在同一文件中指定 `method`、`backbone`、`classes` 及 `model`、`train`、`options` 覆盖项。MeanFlow 的注意力层使用 PyTorch math SDPA 计算 JVP。 [DiT 原论文](https://arxiv.org/abs/2212.09748)
 
+例如，把以下配置存为 `experiment.yaml`，从项目目录运行 `python train.py --config experiment.yaml --dry-run` 检查组合。去掉 `--dry-run` 开始训练。
+
+```yaml
+method: fm
+backbone: dit
+classes: [bicycle, cat]
+train:
+  seed: 42
+  batch_size: 128
+  steps: 6000
+```
+
+配置文件的训练参数覆盖公共默认值，命令行上的 `--steps`、`--batch-size`、`--seed` 和 `--classes` 可进一步覆盖。算法与骨架同时写在文件和命令行时，两处取值需一致。
+
 ## MeanFlow 时间采样复训
 
 复训使用相同的 Tiny U-Net、8 类、种子 42、batch 128 和 6,000 步。75% 对角样本沿用 logit-normal 时间分布，25% 跨区间样本用两个独立均匀时间排序。完整 checkpoint 和评测位于 `runs/meanflow-uniform-intervals`。
@@ -75,7 +98,7 @@ python evaluate.py --algorithm meanflow --run-dir runs/meanflow-uniform-interval
 ```bash
 source .venv/bin/activate
 export CUDA_DEVICE_ORDER=PCI_BUS_ID
-export CUDA_VISIBLE_DEVICES=2
+export CUDA_VISIBLE_DEVICES=0
 export OMP_NUM_THREADS=4
 python prepare_data.py
 
@@ -89,7 +112,7 @@ done
 python train_classifier.py --device cuda
 ```
 
-`CUDA_VISIBLE_DEVICES` 选择有空闲资源的一张卡。上述值对应 156 的主实验。已有训练运行使用 `--resume` 接续最近一次完整 checkpoint，保持原来的数据版本、种子、模型和设备配置。每个方法在 200、2,000、4,000、6,000 步有历史 checkpoint，保存模型、EMA、优化器和随机数状态。新种子或不同实验设置用独立的 `--run-dir`。
+`CUDA_VISIBLE_DEVICES` 选择本机可用的一张 GPU。已有训练运行使用 `--resume` 接续最近一次完整 checkpoint，沿用原来的数据版本、种子、模型和设备配置。上述流程在 200、2,000、4,000、6,000 步保存模型、EMA、优化器和随机数状态。新种子或不同实验设置可用独立的 `--run-dir`。
 
 `prepare_data.py` 下载官方 NPY 位图，过滤全零和完全重复位图，再无放回抽样。数据文件内含各划分的类别、源文件行号、类别顺序、源文件 SHA-256 与抽样配置。已有有效划分可复用，或者用 `--raw-dir ... --offline` 读取缓存。所有像素在加载时映射到 [-1, 1]。 [QuickDraw 数据与许可](https://github.com/googlecreativelab/quickdraw-dataset)
 
@@ -131,10 +154,10 @@ python manual_review.py summarize 入表后的A.csv 入表后的B.csv
 python demo.py --checkpoint-step 6000 --device cpu --port 7860
 ```
 
-服务绑定服务器回环地址。从 Mac 建立端口转发后，打开 [QuickDraw Studio](http://127.0.0.1:7860)。
+服务绑定回环地址。远程运行时，从本机转发端口并打开演示。 [QuickDraw Studio](http://127.0.0.1:7860)
 
 ```bash
-ssh -N -L 7860:127.0.0.1:7860 160
+ssh -N -L 7860:127.0.0.1:7860 user@server
 ```
 
 界面显示 checkpoint 所用骨架，提供已训练的类别、共享噪声种子、每个方法的 NFE 和采样过程。`--run-dir` 与 `--algorithm` 可展示单个新实验。`--checkpoint meanflow=runs/meanflow-uniform-intervals/meanflow/step_000006000.pt` 可在主实验的三个面板中加载复训版 MeanFlow。演示计时对应部署设备，GPU 正式耗时记录在评测表中。
