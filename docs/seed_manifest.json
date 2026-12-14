@@ -1,0 +1,80 @@
+{
+  "42": {
+    "data": "b7822afa1ecf874fa0d88591893ea2af002eac5bef9cfb8e68496dd60a6d1daa",
+    "classifier": "0008597e0cf0047a46ebab7a9600760d60310031139f0661b27c8fce70842410",
+    "noise": "7568d3e773ce507e6df1190f35f5892a5e29762d73122cf507d24d233650cc30",
+    "noise_seed": 20261217,
+    "classes": [
+      "circle",
+      "triangle",
+      "umbrella",
+      "airplane",
+      "eyeglasses",
+      "bicycle",
+      "cat",
+      "dog"
+    ],
+    "samples": 4000,
+    "real_accuracy": 0.91775,
+    "real_diversity": 20.03548789024353,
+    "device": "NVIDIA A40",
+    "checkpoints": {
+      "unet-fm": "957f32e1dcea2ef074f88c7f9750d8c360a9b32e8f4215fc54040048807c2407",
+      "unet-meanflow": "c4c0556982051f04aba826453062a021d85511e9fdab2d9e55f4b7e1a35e7544",
+      "attention-unet-fm": "54943b2e7e041952adab63f496513cdae2bb639566eac2838bdae326f717b3ca",
+      "attention-unet-meanflow": "bfdb5bee37dbab71d620831dd701bce68862a6b9eabcbdd37afde8db9d631f07"
+    }
+  },
+  "43": {
+    "data": "b7822afa1ecf874fa0d88591893ea2af002eac5bef9cfb8e68496dd60a6d1daa",
+    "classifier": "0008597e0cf0047a46ebab7a9600760d60310031139f0661b27c8fce70842410",
+    "noise": "7568d3e773ce507e6df1190f35f5892a5e29762d73122cf507d24d233650cc30",
+    "noise_seed": 20261217,
+    "classes": [
+      "circle",
+      "triangle",
+      "umbrella",
+      "airplane",
+      "eyeglasses",
+      "bicycle",
+      "cat",
+      "dog"
+    ],
+    "samples": 4000,
+    "real_accuracy": 0.91775,
+    "real_diversity": 20.03548789024353,
+    "device": "NVIDIA A40",
+    "checkpoints": {
+      "unet-fm": "02380e9f71de84b67d1629af1d6e859db11347f3bea0478b628193ab6dd4ee52",
+      "unet-meanflow": "84285460d8c537da70c6230073a00fe2c1e043d14e5401277e1cf30b0b22746b",
+      "attention-unet-fm": "eac97414e611a81845b654e7de103a434a52e820b82771d570c0cbd3cfeaba95",
+      "attention-unet-meanflow": "54b624500ffc4502fdbbefe991f8c5637d6f98922992f3b5a857d7fb2ac7938c"
+    }
+  },
+  "44": {
+    "data": "b7822afa1ecf874fa0d88591893ea2af002eac5bef9cfb8e68496dd60a6d1daa",
+    "classifier": "0008597e0cf0047a46ebab7a9600760d60310031139f0661b27c8fce70842410",
+    "noise": "7568d3e773ce507e6df1190f35f5892a5e29762d73122cf507d24d233650cc30",
+    "noise_seed": 20261217,
+    "classes": [
+      "circle",
+      "triangle",
+      "umbrella",
+      "airplane",
+      "eyeglasses",
+      "bicycle",
+      "cat",
+      "dog"
+    ],
+    "samples": 4000,
+    "real_accuracy": 0.91775,
+    "real_diversity": 20.03548789024353,
+    "device": "NVIDIA A40",
+    "checkpoints": {
+      "unet-fm": "0baf82920eb29b625f61b5c9092188a49ba9074b7c9e078a0a280536d277c777",
+      "unet-meanflow": "d3665bddb871f4486c468b189bb25d7136b5289905b604e3ac8d8771bab6988e",
+      "attention-unet-fm": "28010078b55d3617956a6b340ae7cb48f6f0da7b44be1c68195bf30e5e28e72e",
+      "attention-unet-meanflow": "c3f66f330e00fc34f9daa46854caebef5e272e83fd6fc61092b738cc8093d9b4"
+    }
+  }
+}
