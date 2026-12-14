@@ -4,6 +4,8 @@
 
 从安装和 [训练配置](#选择算法骨架和类别) 开始，或查看 [已完成实验的结果与复现口径](docs/experiments.md)。
 
+**[三次训练复验与中间点消融](docs/replication.md)**　两种 U-Net 上，两步均匀跨区间 MeanFlow 的平均目标识别率均为 93.01%。与四步 Flow Matching 相比，单张推理加速 1.89–1.99 倍，Sketch-MMD² 降低 51.7%–58.1%，训练时间增至 2.18–2.36 倍。报告附对照图、逐次数据与复现命令。
+
 | 路径 | 作用 |
 | --- | --- |
 | `configs/` | 公共训练参数、算法设置、骨架尺寸和实验配方 |
@@ -149,6 +151,8 @@ python manual_review.py summarize 入表后的A.csv 入表后的B.csv
 ```
 
 准备命令从真实测试图、DDIM-64、FM-1、FM-64、MeanFlow-1 各抽 30 张自行车，共 150 张。两位评分人分别使用 `runs/main/manual/blind` 下的图片和空表。组织者保管同级的 `source_key.csv`。汇总计算三项的通过率、0–3 分均值、全项通过率、Cohen’s κ 与总分二次加权 κ。
+
+仓库中的 [manual.zip](manual.zip) 另含 210 张图的扩展盲评包。两版样本编号不能混用，评分人只使用对应版本的 `blind` 目录。当前的多种子报告仅包含自动指标与样例。
 
 ## QuickDraw Studio
 
